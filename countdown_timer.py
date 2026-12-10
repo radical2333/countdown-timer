@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-倒计时提醒器 v2.0
+倒计时提醒器 v2.3
 作者: Radical_3
 功能: 自定义倒计时时间和提醒内容的桌面应用，支持系统托盘
 安装位置: /opt/countdown-timer/
@@ -21,12 +21,9 @@ try:
     import pystray
     from PIL import Image, ImageDraw
     TRAY_AVAILABLE = True
-    print("✅ 系统托盘功能已启用")
 except Exception:
     TRAY_AVAILABLE = False
-    print("💡 提示: 系统托盘功能不可用")
-    print("   可能需要安装: sudo apt install python3-gi libgirepository1.0-dev")
-    print("   然后运行: pip install PyGObject pystray pillow")
+    print("系统托盘不可用；倒计时仍可使用。")
 
 
 def current_time():
@@ -130,6 +127,7 @@ class CountdownTimer:
             self.hours_var.set(str(hours))
             self.minutes_var.set(str(minutes))
             self.seconds_var.set(str(seconds))
+            self.reset_countdown()
         else:
             messagebox.showwarning("警告", "倒计时进行中，无法修改时间设置")
             
@@ -154,7 +152,7 @@ class CountdownTimer:
         
     def show_about(self):
         """显示关于信息"""
-        about_text = """倒计时提醒器 v2.0
+        about_text = """倒计时提醒器 v2.3
 
 功能特性：
 ✓ 自定义倒计时时间和提醒内容
@@ -303,15 +301,12 @@ class CountdownTimer:
     def start_countdown(self):
         """开始倒计时"""
         try:
-            if self.remaining_duration <= 0:
-                self.total_seconds = self.get_configured_seconds()
-                
-                if self.total_seconds <= 0:
-                    messagebox.showwarning("警告", "请设置一个有效的倒计时时间！")
-                    return
-                    
-                self.remaining_duration = float(self.total_seconds)
-                self.remaining_seconds = self.total_seconds
+            self.total_seconds = self.get_configured_seconds()
+            if self.total_seconds <= 0:
+                messagebox.showwarning("警告", "请设置一个有效的倒计时时间！")
+                return
+            self.remaining_duration = float(self.total_seconds)
+            self.remaining_seconds = self.total_seconds
             
             self.is_running = True
             self.is_paused = False
@@ -339,6 +334,7 @@ class CountdownTimer:
         self.cancel_countdown_tick()
         self.start_button.config(text="继续", bg="#3498db")
         self.status_label.config(text="已暂停", fg="#f39c12")
+        self.update_display()
         
     def resume_countdown(self):
         """继续倒计时"""
@@ -348,6 +344,7 @@ class CountdownTimer:
         self.end_time = current_time() + self.remaining_duration
         self.start_button.config(text="暂停", bg="#f39c12")
         self.status_label.config(text="倒计时进行中...", fg="#e67e22")
+        self.update_display()
         self.schedule_countdown_tick()
 
     def schedule_countdown_tick(self):
@@ -404,8 +401,9 @@ class CountdownTimer:
         self.is_running = False
         self.is_paused = False
         self.remaining_duration = 0.0
+        self.remaining_seconds = 0
         self.end_time = None
-        self.timer_after_id = None
+        self.cancel_countdown_tick()
         self.countdown_label.config(text="00:00:00", fg="#e74c3c")
         self.status_label.config(text="时间到！", fg="#e74c3c")
         
@@ -521,12 +519,14 @@ class CountdownTimer:
         self.start_button.config(text="开始倒计时", bg="#27ae60")
         self.stop_button.config(state=tk.DISABLED)
         self.status_label.config(text="已停止", fg="#e74c3c")
+        self.update_display()
         
     def reset_countdown(self):
         """重置倒计时"""
         self.is_running = False
         self.is_paused = False
         self.cancel_countdown_tick()
+        self.end_time = None
         self.remaining_duration = 0.0
         self.remaining_seconds = 0
         try:
@@ -537,6 +537,7 @@ class CountdownTimer:
         self.start_button.config(text="开始倒计时", bg="#27ae60")
         self.stop_button.config(state=tk.DISABLED)
         self.status_label.config(text="准备就绪", fg="#27ae60")
+        self.update_tray_tooltip()
         
         
     def create_tray_icon(self):
@@ -620,7 +621,6 @@ class CountdownTimer:
         self.tray_icon = None
         if self.is_minimized_to_tray:
             self.show_window()
-            messagebox.showwarning("系统托盘不可用", "托盘启动失败，主窗口已恢复。")
             
     def on_window_close(self):
         """处理窗口关闭事件"""
@@ -674,7 +674,10 @@ class CountdownTimer:
         try:
             while True:
                 callback = self.ui_queue.get_nowait()
-                callback()
+                try:
+                    callback()
+                except Exception:
+                    self.root.report_callback_exception(*sys.exc_info())
                 if self.is_quitting:
                     return
         except queue.Empty:
@@ -687,7 +690,7 @@ class CountdownTimer:
         
     def update_tray_tooltip(self):
         """更新托盘图标提示文字"""
-        if self.tray_icon and TRAY_AVAILABLE:
+        if self.tray_icon and self.tray_ready:
             if self.is_running:
                 time_str = self.format_time(self.remaining_seconds)
                 if self.is_paused:
@@ -696,7 +699,10 @@ class CountdownTimer:
                     tooltip = f"倒计时提醒器 - 剩余 {time_str}"
             else:
                 tooltip = "倒计时提醒器 - 准备就绪"
-            self.tray_icon.title = tooltip
+            try:
+                self.tray_icon.title = tooltip
+            except Exception as exc:
+                self.handle_tray_failure(str(exc))
             
     def tray_start_countdown(self, icon=None, item=None):
         """从托盘开始倒计时"""
@@ -730,10 +736,12 @@ class CountdownTimer:
         self.is_quitting = True
         self.tray_ready = False
         self.cancel_countdown_tick()
-        if self.tray_icon and TRAY_AVAILABLE:
-            self.tray_icon.stop()
-        self.root.quit()
-        self.root.destroy()
+        try:
+            if self.tray_icon is not None:
+                self.tray_icon.stop()
+        finally:
+            self.root.quit()
+            self.root.destroy()
 
 def main():
     """主函数"""

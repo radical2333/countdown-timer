@@ -4,7 +4,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="${1:-2.0}"
+VERSION="${1:-2.3}"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "版本号应为 2.3 或 2.3.0" >&2
+    exit 2
+fi
 PACKAGE_NAME="countdown-timer-v${VERSION}"
 ARCHIVE_PATH="$SCRIPT_DIR/${PACKAGE_NAME}.tar.gz"
 BUILD_DIR="$(mktemp -d)"

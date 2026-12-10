@@ -1,21 +1,15 @@
-倒计时提醒器 v2.0 - 安装说明
-===============================
+倒计时提醒器：安装与卸载
+========================
 
-系统要求:
-- Linux操作系统 (Ubuntu 18.04+, Debian 10+等)
-- Python 3.8+
-- 支持X11的桌面环境
+需要 Linux 图形桌面、Python 3.8+ 和 Tk；Wayland 下需要 XWayland。
+从 GitHub Releases 下载 tar.gz，解压，并进入解压目录。
 
-快速安装:
-1. 解压文件包
-2. 进入目录: cd countdown-timer-v2.0
-3. 运行安装: sudo bash install.sh
+安装：sudo bash install.sh
+启动：应用菜单 → 倒计时提醒器；或以普通用户运行 countdown-timer
+卸载：sudo bash uninstall.sh
 
-使用方法:
-- 应用程序菜单中找到"倒计时提醒器"
-- 或命令行运行: countdown-timer
-
-卸载方法:
-- 运行: sudo bash uninstall.sh
-
-更多信息请查看 README.md
+系统安装将文件放在 /opt/countdown-timer，使用单独的 Python 虚拟环境。
+安装脚本支持 apt、dnf/yum 和 pacman；其他发行版需自行准备 Python、Tk 和 venv。
+如需系统托盘，请按发行版安装 PyGObject 和 Ayatana AppIndicator，
+或者使用桌面支持的其他托盘后端。提示音依赖可用的本机播放器。
+卸载不清理用户目录，不删除系统依赖。
